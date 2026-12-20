@@ -41,6 +41,11 @@
 #include "../crypto/internal.h"
 #include "../crypto/lhash/internal.h"
 
+#if defined(AWSLC_SAFECPP)
+#include <safecpp/checked_arithmetic.h>
+#include <safecpp/trap.h>
+#endif
+
 
 #if defined(OPENSSL_WINDOWS)
 // Windows defines struct timeval in winsock2.h.
@@ -166,8 +171,22 @@ class Array {
   size_t size() const { return size_; }
   bool empty() const { return size_ == 0; }
 
-  const T &operator[](size_t i) const { return data_[i]; }
-  T &operator[](size_t i) { return data_[i]; }
+  const T &operator[](size_t i) const {
+#if defined(AWSLC_SAFECPP)
+    if (i >= size_) {
+      SAFECPP_TRAP("bssl::Array index %zu out of bounds (size %zu)", i, size_);
+    }
+#endif
+    return data_[i];
+  }
+  T &operator[](size_t i) {
+#if defined(AWSLC_SAFECPP)
+    if (i >= size_) {
+      SAFECPP_TRAP("bssl::Array index %zu out of bounds (size %zu)", i, size_);
+    }
+#endif
+    return data_[i];
+  }
 
   T *begin() { return data_; }
   const T *begin() const { return data_; }
@@ -207,11 +226,20 @@ class Array {
       return true;
     }
 
+    size_t alloc_bytes = 0;
+#if defined(AWSLC_SAFECPP)
+    if (safecpp::mul_overflow(new_size, sizeof(T), &alloc_bytes)) {
+      OPENSSL_PUT_ERROR(SSL, ERR_R_OVERFLOW);
+      return false;
+    }
+#else
     if (new_size > std::numeric_limits<size_t>::max() / sizeof(T)) {
       OPENSSL_PUT_ERROR(SSL, ERR_R_OVERFLOW);
       return false;
     }
-    data_ = reinterpret_cast<T *>(OPENSSL_malloc(new_size * sizeof(T)));
+    alloc_bytes = new_size * sizeof(T);
+#endif
+    data_ = reinterpret_cast<T *>(OPENSSL_malloc(alloc_bytes));
     if (data_ == nullptr) {
       return false;
     }
@@ -276,8 +304,24 @@ class GrowableArray {
   size_t size() const { return size_; }
   bool empty() const { return size_ == 0; }
 
-  const T &operator[](size_t i) const { return array_[i]; }
-  T &operator[](size_t i) { return array_[i]; }
+  const T &operator[](size_t i) const {
+#if defined(AWSLC_SAFECPP)
+    if (i >= size_) {
+      SAFECPP_TRAP("bssl::GrowableArray index %zu out of bounds (size %zu)", i,
+                   size_);
+    }
+#endif
+    return array_[i];
+  }
+  T &operator[](size_t i) {
+#if defined(AWSLC_SAFECPP)
+    if (i >= size_) {
+      SAFECPP_TRAP("bssl::GrowableArray index %zu out of bounds (size %zu)", i,
+                   size_);
+    }
+#endif
+    return array_[i];
+  }
 
   T *begin() { return array_.data(); }
   const T *begin() const { return array_.data(); }
@@ -322,12 +366,21 @@ class GrowableArray {
       return true;
     }
     // Double the array's size if it's safe to do so.
+    size_t next_cap = 0;
+#if defined(AWSLC_SAFECPP)
+    if (safecpp::mul_overflow(array_.size(), size_t{2}, &next_cap)) {
+      OPENSSL_PUT_ERROR(SSL, ERR_R_OVERFLOW);
+      return false;
+    }
+#else
     if (array_.size() > std::numeric_limits<size_t>::max() / 2) {
       OPENSSL_PUT_ERROR(SSL, ERR_R_OVERFLOW);
       return false;
     }
+    next_cap = array_.size() * 2;
+#endif
     Array<T> new_array;
-    if (!new_array.Init(array_.size() * 2)) {
+    if (!new_array.Init(next_cap)) {
       return false;
     }
     for (size_t i = 0; i < array_.size(); i++) {
@@ -3070,6 +3123,15 @@ struct SSL3_STATE {
   // srtp_profile is the selected SRTP protection profile for
   // DTLS-SRTP.
   const SRTP_PROTECTION_PROFILE *srtp_profile = nullptr;
+
+  // accept_psk_mode records whether the peer offered PSK_DHE_KE during the
+  // initial TLS 1.3 handshake so post-handshake |SSL_new_session_ticket| calls
+  // can respect the negotiated resumption mode.
+  bool accept_psk_mode = false;
+
+  // post_handshake_ticket_nonce tracks the next unique TLS 1.3 ticket nonce to
+  // emit for post-handshake |SSL_new_session_ticket| calls.
+  uint32_t post_handshake_ticket_nonce = 0;
 };
 
 // lengths of messages
@@ -3290,6 +3352,10 @@ struct SSL_CONFIG {
   // verify_mode is a bitmask of |SSL_VERIFY_*| values.
   uint8_t verify_mode = SSL_VERIFY_NONE;
 
+  // num_tickets is the per-connection number of TLS 1.3 tickets to send
+  // immediately after the server handshake, initialized from |SSL_CTX|.
+  uint8_t num_tickets = 2;
+
   // ech_grease_enabled controls whether ECH GREASE may be sent in the
   // ClientHello.
   bool ech_grease_enabled : 1;
@@ -3396,6 +3462,9 @@ bool ssl_cert_check_cert_private_keys_usage(const CERT *cert);
 bool ssl_get_new_session(SSL_HANDSHAKE *hs);
 bool ssl_encrypt_ticket(SSL_HANDSHAKE *hs, CBB *out,
                         const SSL_SESSION *session);
+bool ssl_encrypt_ticket_for_ssl(SSL *ssl, CBB *out,
+                                const SSL_SESSION *session);
+bool tls13_send_new_session_ticket(SSL *ssl);
 bool ssl_ctx_rotate_ticket_encryption_key(SSL_CTX *ctx);
 
 // ssl_session_new returns a newly-allocated blank |SSL_SESSION| or nullptr on

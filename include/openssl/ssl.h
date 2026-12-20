@@ -2786,6 +2786,19 @@ OPENSSL_EXPORT int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets);
 // send for a TLS 1.3 handshake as a server.
 OPENSSL_EXPORT size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx);
 
+// SSL_set_num_tickets configures |ssl| to send |num_tickets| tickets for a
+// TLS 1.3 server handshake. It returns one on success and zero on error.
+OPENSSL_EXPORT int SSL_set_num_tickets(SSL *ssl, size_t num_tickets);
+
+// SSL_get_num_tickets returns the number of tickets |ssl| is configured to
+// send for a TLS 1.3 handshake as a server.
+OPENSSL_EXPORT size_t SSL_get_num_tickets(const SSL *ssl);
+
+// SSL_new_session_ticket queues a single post-handshake TLS 1.3
+// NewSessionTicket message on a server connection after the initial handshake
+// has completed. It returns one on success and zero on error.
+OPENSSL_EXPORT int SSL_new_session_ticket(SSL *ssl);
+
 
 // Diffie-Hellman groups and ephemeral key exchanges.
 //

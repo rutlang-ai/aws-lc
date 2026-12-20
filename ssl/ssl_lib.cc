@@ -589,6 +589,7 @@ SSL *SSL_new(SSL_CTX *ctx) {
   }
 
   ssl->config->verify_mode = ctx->verify_mode;
+  ssl->config->num_tickets = ctx->num_tickets;
   ssl->config->verify_callback = ctx->default_verify_callback;
   ssl->config->custom_verify_callback = ctx->custom_verify_callback;
   ssl->config->retain_only_sha256_of_client_certs =
@@ -3641,6 +3642,36 @@ int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets) {
 }
 
 size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx) { return ctx->num_tickets; }
+
+int SSL_set_num_tickets(SSL *ssl, size_t num_tickets) {
+  if (!ssl || !ssl->config) {
+    return 0;
+  }
+  num_tickets = std::min(num_tickets, kMaxTickets);
+  static_assert(kMaxTickets <= 0xff, "Too many tickets.");
+  ssl->config->num_tickets = static_cast<uint8_t>(num_tickets);
+  return 1;
+}
+
+size_t SSL_get_num_tickets(const SSL *ssl) {
+  if (!ssl) {
+    return 0;
+  }
+  if (ssl->config) {
+    return ssl->config->num_tickets;
+  }
+  return ssl->session_ctx ? ssl->session_ctx->num_tickets : 0;
+}
+
+int SSL_new_session_ticket(SSL *ssl) {
+  if (!ssl || !ssl->server || !ssl->s3 ||
+      !ssl->s3->initial_handshake_complete ||
+      ssl_protocol_version(ssl) < TLS1_3_VERSION) {
+    OPENSSL_PUT_ERROR(SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED);
+    return 0;
+  }
+  return tls13_send_new_session_ticket(ssl) ? 1 : 0;
+}
 
 int SSL_set_tlsext_status_type(SSL *ssl, int type) {
   if (!ssl->config) {

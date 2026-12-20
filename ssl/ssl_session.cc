@@ -321,7 +321,7 @@ bool ssl_ctx_rotate_ticket_encryption_key(SSL_CTX *ctx) {
   return true;
 }
 
-static int ssl_encrypt_ticket_with_cipher_ctx(SSL_HANDSHAKE *hs, CBB *out,
+static int ssl_encrypt_ticket_with_cipher_ctx(SSL *ssl, CBB *out,
                                               const uint8_t *session_buf,
                                               size_t session_len) {
   ScopedEVP_CIPHER_CTX ctx;
@@ -339,11 +339,11 @@ static int ssl_encrypt_ticket_with_cipher_ctx(SSL_HANDSHAKE *hs, CBB *out,
 
   // Initialize HMAC and cipher contexts. If callback present it does all the
   // work otherwise use generated values from parent ctx.
-  SSL_CTX *tctx = hs->ssl->session_ctx.get();
+  SSL_CTX *tctx = ssl->session_ctx.get();
   uint8_t iv[EVP_MAX_IV_LENGTH];
   uint8_t key_name[16];
   if (tctx->ticket_key_cb != NULL) {
-    if (tctx->ticket_key_cb(hs->ssl, key_name, iv, ctx.get(), hctx.get(),
+    if (tctx->ticket_key_cb(ssl, key_name, iv, ctx.get(), hctx.get(),
                             1 /* encrypt */) < 0) {
       return 0;
     }
@@ -400,10 +400,9 @@ static int ssl_encrypt_ticket_with_cipher_ctx(SSL_HANDSHAKE *hs, CBB *out,
   return 1;
 }
 
-static int ssl_encrypt_ticket_with_method(SSL_HANDSHAKE *hs, CBB *out,
+static int ssl_encrypt_ticket_with_method(SSL *ssl, CBB *out,
                                           const uint8_t *session_buf,
                                           size_t session_len) {
-  SSL *const ssl = hs->ssl;
   const SSL_TICKET_AEAD_METHOD *method = ssl->session_ctx->ticket_aead_method;
   const size_t max_overhead = method->max_overhead(ssl);
   const size_t max_out = session_len + max_overhead;
@@ -431,8 +430,8 @@ static int ssl_encrypt_ticket_with_method(SSL_HANDSHAKE *hs, CBB *out,
   return 1;
 }
 
-bool ssl_encrypt_ticket(SSL_HANDSHAKE *hs, CBB *out,
-                       const SSL_SESSION *session) {
+bool ssl_encrypt_ticket_for_ssl(SSL *ssl, CBB *out,
+                                const SSL_SESSION *session) {
   // Serialize the SSL_SESSION to be encoded into the ticket.
   uint8_t *session_buf = nullptr;
   size_t session_len;
@@ -441,12 +440,17 @@ bool ssl_encrypt_ticket(SSL_HANDSHAKE *hs, CBB *out,
   }
   bssl::UniquePtr<uint8_t> free_session_buf(session_buf);
 
-  if (hs->ssl->session_ctx->ticket_aead_method) {
-    return ssl_encrypt_ticket_with_method(hs, out, session_buf, session_len);
+  if (ssl->session_ctx->ticket_aead_method) {
+    return ssl_encrypt_ticket_with_method(ssl, out, session_buf, session_len);
   } else {
-    return ssl_encrypt_ticket_with_cipher_ctx(hs, out, session_buf,
+    return ssl_encrypt_ticket_with_cipher_ctx(ssl, out, session_buf,
                                               session_len);
   }
+}
+
+bool ssl_encrypt_ticket(SSL_HANDSHAKE *hs, CBB *out,
+                       const SSL_SESSION *session) {
+  return ssl_encrypt_ticket_for_ssl(hs->ssl, out, session);
 }
 
 bool ssl_session_is_context_valid(const SSL_HANDSHAKE *hs,

@@ -1772,6 +1772,7 @@ static enum ssl_hs_wait_t do_finish_server_handshake(SSL_HANDSHAKE *hs) {
   }
 
   hs->handshake_finalized = true;
+  ssl->s3->accept_psk_mode = hs->accept_psk_mode;
   ssl->s3->initial_handshake_complete = true;
   if (has_new_session) {
     ssl_update_cache(ssl);

@@ -132,8 +132,10 @@ static bool add_new_session_tickets(SSL_HANDSHAKE *hs, bool *out_sent_tickets) {
   // issuance.
   ssl_session_rebase_time(ssl, hs->new_session.get());
 
-  assert(ssl->session_ctx->num_tickets <= kMaxTickets);
-  for (size_t i = 0; i < ssl->session_ctx->num_tickets; i++) {
+  const size_t num_tickets = ssl->config ? ssl->config->num_tickets
+                                         : ssl->session_ctx->num_tickets;
+  assert(num_tickets <= kMaxTickets);
+  for (size_t i = 0; i < num_tickets; i++) {
     UniquePtr<SSL_SESSION> session(
         SSL_SESSION_dup(hs->new_session.get(), SSL_SESSION_INCLUDE_NONAUTH));
     if (!session) {
@@ -195,7 +197,53 @@ static bool add_new_session_tickets(SSL_HANDSHAKE *hs, bool *out_sent_tickets) {
     }
   }
 
-  *out_sent_tickets = true;
+  ssl->s3->post_handshake_ticket_nonce = static_cast<uint32_t>(num_tickets);
+  *out_sent_tickets = num_tickets > 0;
+  return true;
+}
+
+bool tls13_send_new_session_ticket(SSL *ssl) {
+  if (!ssl->s3->accept_psk_mode || (SSL_get_options(ssl) & SSL_OP_NO_TICKET)) {
+    return true;
+  }
+  if (!ssl->s3->established_session) {
+    OPENSSL_PUT_ERROR(SSL, ERR_R_INTERNAL_ERROR);
+    return false;
+  }
+  UniquePtr<SSL_SESSION> session(SSL_SESSION_dup(
+      ssl->s3->established_session.get(), SSL_SESSION_INCLUDE_NONAUTH));
+  if (!session) {
+    return false;
+  }
+  ssl_session_rebase_time(ssl, session.get());
+  if (!RAND_bytes(reinterpret_cast<uint8_t *>(&session->ticket_age_add), 4)) {
+    return false;
+  }
+  session->ticket_age_add_valid = true;
+
+  uint32_t nonce_val = ssl->s3->post_handshake_ticket_nonce++;
+  uint8_t nonce[4] = {
+      static_cast<uint8_t>((nonce_val >> 24) & 0xff),
+      static_cast<uint8_t>((nonce_val >> 16) & 0xff),
+      static_cast<uint8_t>((nonce_val >> 8) & 0xff),
+      static_cast<uint8_t>(nonce_val & 0xff),
+  };
+
+  ScopedCBB cbb;
+  CBB body, nonce_cbb, ticket, extensions;
+  if (!ssl->method->init_message(ssl, cbb.get(), &body,
+                                 SSL3_MT_NEW_SESSION_TICKET) ||
+      !CBB_add_u32(&body, session->timeout) ||
+      !CBB_add_u32(&body, session->ticket_age_add) ||
+      !CBB_add_u8_length_prefixed(&body, &nonce_cbb) ||
+      !CBB_add_bytes(&nonce_cbb, nonce, sizeof(nonce)) ||
+      !CBB_add_u16_length_prefixed(&body, &ticket) ||
+      !tls13_derive_session_psk(session.get(), nonce) ||
+      !ssl_encrypt_ticket_for_ssl(ssl, &ticket, session.get()) ||
+      !CBB_add_u16_length_prefixed(&body, &extensions) ||
+      !ssl_add_message_cbb(ssl, cbb.get())) {
+    return false;
+  }
   return true;
 }
 

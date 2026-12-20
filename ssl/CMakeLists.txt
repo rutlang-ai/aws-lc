@@ -46,6 +46,15 @@ add_library(
 )
 target_compile_definitions(ssl PRIVATE BORINGSSL_IMPLEMENTATION)
 
+if(AWSLC_SAFECPP)
+  target_include_directories(ssl PRIVATE "${_AWSLC_SAFECPP_INCLUDE_DIR}")
+  target_compile_definitions(ssl PRIVATE AWSLC_SAFECPP=1)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(ssl PRIVATE
+      $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti -fno-threadsafe-statics>)
+  endif()
+endif()
+
 target_link_libraries(ssl crypto)
 
 target_add_awslc_include_paths(TARGET ssl SCOPE PUBLIC)
