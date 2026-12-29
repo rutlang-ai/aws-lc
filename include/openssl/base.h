@@ -529,7 +529,7 @@ template <typename T, typename CleanupRet, void (*init)(T *),
           CleanupRet (*cleanup)(T *)>
 class StackAllocated {
  public:
-  StackAllocated() { init(&ctx_); }
+  StackAllocated() : ctx_{} { init(&ctx_); }
   ~StackAllocated() { cleanup(&ctx_); }
 
   StackAllocated(const StackAllocated &) = delete;
@@ -554,10 +554,10 @@ template <typename T, typename CleanupRet, void (*init)(T *),
           CleanupRet (*cleanup)(T *), void (*move)(T *, T *)>
 class StackAllocatedMovable {
  public:
-  StackAllocatedMovable() { init(&ctx_); }
+  StackAllocatedMovable() : ctx_{} { init(&ctx_); }
   ~StackAllocatedMovable() { cleanup(&ctx_); }
 
-  StackAllocatedMovable(StackAllocatedMovable &&other) {
+  StackAllocatedMovable(StackAllocatedMovable &&other) : ctx_{} {
     init(&ctx_);
     move(&ctx_, &other.ctx_);
   }

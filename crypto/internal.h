@@ -892,7 +892,7 @@ static inline void *OPENSSL_memset(void *dst, int c, size_t n) {
 // requirements on the input and output pointers.
 
 static inline uint16_t CRYPTO_load_u16_le(const void *in) {
-  uint16_t v;
+  uint16_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return CRYPTO_bswap2(v);
@@ -909,7 +909,7 @@ static inline void CRYPTO_store_u16_le(void *out, uint16_t v) {
 }
 
 static inline uint16_t CRYPTO_load_u16_be(const void *in) {
-  uint16_t v;
+  uint16_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return v;
@@ -926,7 +926,7 @@ static inline void CRYPTO_store_u16_be(void *out, uint16_t v) {
 }
 
 static inline uint32_t CRYPTO_load_u32_le(const void *in) {
-  uint32_t v;
+  uint32_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return CRYPTO_bswap4(v);
@@ -944,7 +944,7 @@ static inline void CRYPTO_store_u32_le(void *out, uint32_t v) {
 }
 
 static inline uint32_t CRYPTO_load_u32_be(const void *in) {
-  uint32_t v;
+  uint32_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return v;
@@ -963,7 +963,7 @@ static inline void CRYPTO_store_u32_be(void *out, uint32_t v) {
 }
 
 static inline uint64_t CRYPTO_load_u64_le(const void *in) {
-  uint64_t v;
+  uint64_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return CRYPTO_bswap8(v);
@@ -981,7 +981,7 @@ static inline void CRYPTO_store_u64_le(void *out, uint64_t v) {
 }
 
 static inline uint64_t CRYPTO_load_u64_be(const void *ptr) {
-  uint64_t ret;
+  uint64_t ret = 0;
   OPENSSL_memcpy(&ret, ptr, sizeof(ret));
 #if defined(OPENSSL_BIG_ENDIAN)
   return ret;
@@ -1001,7 +1001,7 @@ static inline void CRYPTO_store_u64_be(void *out, uint64_t v) {
 
 static inline crypto_word_t CRYPTO_load_word_le(const void *in) {
 
-  crypto_word_t v;
+  crypto_word_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return CRYPTO_bswap_word(v);
@@ -1021,7 +1021,7 @@ static inline void CRYPTO_store_word_le(void *out, crypto_word_t v) {
 }
 
 static inline crypto_word_t CRYPTO_load_word_be(const void *in) {
-  crypto_word_t v;
+  crypto_word_t v = 0;
   OPENSSL_memcpy(&v, in, sizeof(v));
 #if defined(OPENSSL_BIG_ENDIAN)
   return v;
